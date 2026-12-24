@@ -1,0 +1,34 @@
+namespace console
+
+priv fn typed(unit: u32, down: bool, repeat: u32, vk: u32) -> InputRecord {
+    InputRecord { event_type: 1, pad: 0, d0: if down { 1 } else { 0 }, d1: repeat | (vk << 16), d2: unit << 16, d3: 0 }
+}
+
+test "key records become UTF-8" {
+    let out = std.bytes.Bytes.new()
+    let high: u32 = 0
+    push_record(typed(0x61, true, 3, 0x41), mut high, mut out)
+    push_record(typed(0x61, false, 1, 0x41), mut high, mut out)
+    push_record(typed(0xF1, true, 1, 0), mut high, mut out)
+    push_record(typed(0x20AC, true, 1, 0), mut high, mut out)
+    // An emoji comes in two halves, and an Alt code with the release of Alt.
+    push_record(typed(0xD83D, true, 1, 0), mut high, mut out)
+    push_record(typed(0xDE80, true, 1, 0), mut high, mut out)
+    push_record(typed(0xE9, false, 1, 0x12), mut high, mut out)
+    // A half alone, a key without a character and a mouse event give nothing.
+    push_record(typed(0xDE80, true, 1, 0), mut high, mut out)
+    push_record(typed(0, true, 1, 0x10), mut high, mut out)
+    push_record(InputRecord { event_type: 2, pad: 0, d0: 1, d1: 1, d2: 0x610000, d3: 0 }, mut high, mut out)
+    assert std.text.from_utf8_lossy(out.view_of()) == "aaañ€🚀é"
+}
+
+test "a program without a terminal still has a size" {
+    provide { std.sys.Host, ConsoleSys } { has_size() }
+}
+
+priv fn has_size() needs { ConsoleSys, std.sys.Tty, std.sys.Stdio } {
+    let c = Console.look()
+    let (cols, rows) = c.size()
+    assert cols > 0 && rows > 0
+    c.leave()
+}

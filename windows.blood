@@ -1,0 +1,210 @@
+/// The Win32 console: its modes, its size and its input events.
+namespace console
+
+@derive(Copy)
+@repr(transparent)
+priv struct WinHandle {
+    priv addr: u64
+}
+
+/// `INPUT_RECORD` as six words; for a key event `d0` is "key down", `d1` the repeat count and
+/// virtual key, `d2` the scan code and UTF-16 unit.
+@derive(Copy)
+@repr(C)
+struct InputRecord {
+    event_type: u16
+    pad: u16
+    d0: u32
+    d1: u32
+    d2: u32
+    d3: u32
+}
+
+@derive(Copy)
+@repr(C)
+struct InputBatch {
+    items: [InputRecord; 32]
+}
+
+@derive(Copy)
+@repr(C)
+struct ScreenInfo {
+    size_x: i16
+    size_y: i16
+    cur_x: i16
+    cur_y: i16
+    attrs: u16
+    win_left: i16
+    win_top: i16
+    win_right: i16
+    win_bottom: i16
+    max_x: i16
+    max_y: i16
+}
+
+/// What is asked of the system on Windows. Elsewhere it has nothing.
+pub shareable extern service ConsoleSys {
+    @target(os = "windows")
+    priv fn get_std_handle(id: i32) -> Option<WinHandle> = "GetStdHandle";
+    @target(os = "windows")
+    priv fn get_console_mode(handle: u64, mut mode: u32) -> i32 = "GetConsoleMode";
+    @target(os = "windows")
+    priv fn set_console_mode(handle: u64, mode: u32) -> i32 = "SetConsoleMode";
+    @target(os = "windows")
+    priv fn get_console_cp() -> u32 = "GetConsoleCP";
+    @target(os = "windows")
+    priv fn set_console_cp(cp: u32) -> i32 = "SetConsoleCP";
+    @target(os = "windows")
+    priv fn get_console_output_cp() -> u32 = "GetConsoleOutputCP";
+    @target(os = "windows")
+    priv fn set_console_output_cp(cp: u32) -> i32 = "SetConsoleOutputCP";
+    @target(os = "windows")
+    priv fn get_screen_info(handle: u64, mut info: ScreenInfo) -> i32 = "GetConsoleScreenBufferInfo";
+    @target(os = "windows")
+    priv fn get_input_count(handle: u64, mut count: u32) -> i32 = "GetNumberOfConsoleInputEvents";
+    @target(os = "windows")
+    priv fn read_console_input(handle: u64, mut records: InputBatch, len: u32, mut read: u32) -> i32 = "ReadConsoleInputW";
+    @target(os = "windows")
+    priv fn wait_for_single_object(handle: u64, timeout_ms: u32) -> u32 = "WaitForSingleObject";
+}
+
+const INPUT_RAW_CLEAR: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0040
+const INPUT_RAW_SET: u32 = 0x0080 | 0x0200
+const OUTPUT_SET: u32 = 0x0001 | 0x0004
+const UTF8_CP: u32 = 65001
+
+// Each function asks for the system itself: the compiler leaves out the foreign calls only when
+// the question is in the same function.
+
+/// The modes and code pages to put back.
+@derive(Copy)
+struct WinModes {
+    input: u64
+    output: u64
+    old_input: u32
+    old_output: u32
+    old_input_cp: u32
+    old_output_cp: u32
+}
+
+fn win_enter(mut input_is_terminal: bool, mut output_is_terminal: bool, raw: bool) -> WinModes needs { ConsoleSys } {
+    if std.os.target() != .Windows { return WinModes { input: 0, output: 0, old_input: 0, old_output: 0, old_input_cp: 0, old_output_cp: 0 } }
+    let input: u64 = match ConsoleSys.get_std_handle(-10) { .Some(h) => h.addr, .None => 0 }
+    let output: u64 = match ConsoleSys.get_std_handle(-11) { .Some(h) => h.addr, .None => 0 }
+    let m = WinModes { input, output, old_input: 0, old_output: 0, old_input_cp: ConsoleSys.get_console_cp(), old_output_cp: ConsoleSys.get_console_output_cp() }
+    input_is_terminal = ConsoleSys.get_console_mode(input, mut m.old_input) != 0
+    output_is_terminal = ConsoleSys.get_console_mode(output, mut m.old_output) != 0
+    if input_is_terminal && raw {
+        let _ = ConsoleSys.set_console_mode(input, (m.old_input & ~INPUT_RAW_CLEAR) | INPUT_RAW_SET)
+        let _ = ConsoleSys.set_console_cp(UTF8_CP)
+    }
+    if output_is_terminal {
+        let _ = ConsoleSys.set_console_mode(output, m.old_output | OUTPUT_SET)
+        let _ = ConsoleSys.set_console_output_cp(UTF8_CP)
+    }
+    m
+}
+
+fn win_leave(m: WinModes, input_is_terminal: bool, output_is_terminal: bool) needs { ConsoleSys } {
+    if std.os.target() != .Windows { return }
+    if input_is_terminal {
+        let _ = ConsoleSys.set_console_mode(m.input, m.old_input)
+        let _ = ConsoleSys.set_console_cp(m.old_input_cp)
+    }
+    if output_is_terminal {
+        let _ = ConsoleSys.set_console_mode(m.output, m.old_output)
+        let _ = ConsoleSys.set_console_output_cp(m.old_output_cp)
+    }
+}
+
+/// The visible window, or 0 by 0 when it can't be known.
+fn win_size(m: WinModes) -> (u64, u64) needs { ConsoleSys } {
+    if std.os.target() != .Windows { return (0, 0) }
+    let info = ScreenInfo {
+        size_x: 0, size_y: 0, cur_x: 0, cur_y: 0, attrs: 0,
+        win_left: 0, win_top: 0, win_right: 0, win_bottom: 0, max_x: 0, max_y: 0,
+    }
+    if ConsoleSys.get_screen_info(m.output, mut info) == 0 { return (0, 0) }
+    let cols = info.win_right - info.win_left + 1
+    let rows = info.win_bottom - info.win_top + 1
+    if cols <= 0 || rows <= 0 { return (0, 0) }
+    (cols.to_u16().to_u64(), rows.to_u16().to_u64())
+}
+
+/// Waits up to `ms` for console input and appends what it typed to `into` as UTF-8. False when
+/// the console can no longer be read. `high` carries half a surrogate pair between calls.
+fn win_read(m: WinModes, ms: u32, mut high: u32, mut into: std.bytes.Bytes) -> bool needs { ConsoleSys } {
+    if std.os.target() != .Windows { return false }
+    let _ = ConsoleSys.wait_for_single_object(m.input, ms)
+    let waiting: u32 = 0
+    if ConsoleSys.get_input_count(m.input, mut waiting) == 0 {
+        return false
+    }
+    let zero = InputRecord { event_type: 0, pad: 0, d0: 0, d1: 0, d2: 0, d3: 0 }
+    let batch = InputBatch { items: [zero; 32] }
+    while waiting > 0 {
+        let got: u32 = 0
+        if ConsoleSys.read_console_input(m.input, mut batch, 32, mut got) == 0 {
+            return false
+        }
+        if got == 0 {
+            break
+        }
+        let i: u64 = 0
+        while i < got.to_u64() {
+            push_record(batch.items[i], mut high, mut into)
+            i += 1
+        }
+        waiting = if waiting > got { waiting - got } else { 0 }
+    }
+    true
+}
+
+/// The characters a record stands for: key presses, and the release of Alt after an Alt code.
+fn push_record(r: InputRecord, mut high: u32, mut into: std.bytes.Bytes) {
+    if r.event_type != 1 {
+        return
+    }
+    let unit = r.d2 >> 16
+    let down = r.d0 != 0
+    let alt_release = !down && (r.d1 >> 16) == 0x12
+    if unit == 0 || !(down || alt_release) {
+        return
+    }
+    let repeat: u32 = if down { std.num.max(r.d1 & 0xFFFF, 1) } else { 1 }
+    let n: u32 = 0
+    while n < repeat {
+        push_unit(unit, mut high, mut into)
+        n += 1
+    }
+}
+
+fn push_unit(unit: u32, mut high: u32, mut into: std.bytes.Bytes) {
+    if unit >= 0xD800 && unit < 0xDC00 {
+        high = unit
+        return
+    }
+    let code = unit
+    if unit >= 0xDC00 && unit < 0xE000 {
+        if high == 0 {
+            return
+        }
+        code = 0x10000 + ((high - 0xD800) << 10) + (unit - 0xDC00)
+    }
+    high = 0
+    if code < 0x80 {
+        into.push_byte(code.to_u8())
+    } else if code < 0x800 {
+        into.push_byte((0xC0 | (code >> 6)).to_u8())
+        into.push_byte((0x80 | (code & 0x3F)).to_u8())
+    } else if code < 0x10000 {
+        into.push_byte((0xE0 | (code >> 12)).to_u8())
+        into.push_byte((0x80 | ((code >> 6) & 0x3F)).to_u8())
+        into.push_byte((0x80 | (code & 0x3F)).to_u8())
+    } else {
+        into.push_byte((0xF0 | (code >> 18)).to_u8())
+        into.push_byte((0x80 | ((code >> 12) & 0x3F)).to_u8())
+        into.push_byte((0x80 | ((code >> 6) & 0x3F)).to_u8())
+        into.push_byte((0x80 | (code & 0x3F)).to_u8())
+    }
+}

@@ -1,0 +1,22 @@
+/// The terminal a program runs in, on Windows, Linux and macOS: raw mode, its size and what is
+/// typed, without blocking.
+Package {
+    name: "console"
+    version: "0.1.0"
+    src: "."
+    ffi: Ffi {
+        symbols: [
+            "GetStdHandle",
+            "GetConsoleMode",
+            "SetConsoleMode",
+            "GetConsoleCP",
+            "SetConsoleCP",
+            "GetConsoleOutputCP",
+            "SetConsoleOutputCP",
+            "GetConsoleScreenBufferInfo",
+            "GetNumberOfConsoleInputEvents",
+            "ReadConsoleInputW",
+            "WaitForSingleObject",
+        ]
+    }
+}
