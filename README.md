@@ -10,7 +10,7 @@ In your `package.blood`:
 
 ```blood
 deps: [
-    Dep { name: "console", source: .Git { url: "https://github.com/msalexms/blood-console", tag: "v0.1.0" }, caps: [.Stdio, .Tty], allow_ffi: true }
+    Dep { name: "console", source: .Git { url: "https://github.com/msalexms/blood-console", tag: "v0.1.1" }, caps: [.Stdio, .Tty], allow_ffi: true }
 ]
 ```
 
@@ -85,7 +85,8 @@ In raw mode on Linux `\n` only goes down a line: write `\r\n`, which is right ev
 - It gives bytes, not named keys: an arrow is `ESC [ A`.
 - On Windows, `read` from a pipe or a file waits as long as it takes, whatever time you give it.
 - If the program ends without `leave`, the terminal stays in raw mode; `reset` fixes it on Linux.
-- No mouse.
+- The mouse stays with the terminal until your program writes `ESC [ ? 1000 h` and the like; then its
+  clicks come among the keys as escape sequences.
 
 ## Develop
 

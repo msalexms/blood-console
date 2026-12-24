@@ -68,7 +68,9 @@ pub shareable extern service ConsoleSys {
     priv fn wait_for_single_object(handle: u64, timeout_ms: u32) -> u32 = "WaitForSingleObject";
 }
 
-const INPUT_RAW_CLEAR: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0040
+/// Processed input, lines, echo, the mouse and quick edit. With the mouse left on, a terminal would
+/// send its clicks to a program that didn't ask for them, instead of selecting text.
+const INPUT_RAW_CLEAR: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0040
 const INPUT_RAW_SET: u32 = 0x0080 | 0x0200
 const OUTPUT_SET: u32 = 0x0001 | 0x0004
 const UTF8_CP: u32 = 65001
