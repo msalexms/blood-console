@@ -1,8 +1,23 @@
+<p align="center"><img src=".github/header.svg" alt="blood-console: Raw mode, terminal size and keys, on Windows and Linux" width="100%"></p>
+
 # blood-console
 
-**The terminal your program runs in, for Blood.** Raw mode, its size and what is typed, the same on Windows and Linux. No dependencies.
+[![CI](https://github.com/msalexms/blood-console/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/msalexms/blood-console/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/msalexms/blood-console?color=d3202f)](https://github.com/msalexms/blood-console/releases) ![Blood 0.0.19](https://img.shields.io/badge/Blood-0.0.19-d3202f) ![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-grey) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-grey)](LICENSE)
+
+**The terminal your program runs in, for Blood.**
+
+Raw mode, the size of the terminal and what is typed, read with a time limit so that a program can do other things between keys. The same code works on Windows and Linux, and it depends on no other library.
 
 Requires Blood 0.0.19. Blood is pre-alpha, so expect this library to change with it.
+
+## Features
+
+- Raw mode: keys arrive as they are typed, unechoed, Ctrl+C included.
+- Keys arrive as UTF-8 and VT escape sequences on both systems.
+- `read` waits at most the milliseconds you give it.
+- Terminal size, with 80 by 24 as the fallback.
+- Tells whether input and output are a terminal, a file or a pipe.
+- `leave` puts the terminal back as it was.
 
 ## Install
 
@@ -22,12 +37,13 @@ ffi: Ffi {}
 
 Then run `blood pkg lock`.
 
-## Use
+## Quick start
 
 This shows the bytes of each key until you press `q`:
 
 ```blood
 namespace app
+
 
 pub fn main() -> u8 {
     provide { std.sys.Host, console.ConsoleSys } {
@@ -58,25 +74,26 @@ fn say(text: str) needs { std.sys.Stdio } {
 
 ## API
 
-| Function | What it does |
+| Item | What it is |
 | --- | --- |
-| `Console.enter` | raw mode: keys come as they are typed, without echo, also Ctrl+C |
-| `Console.look` | leaves the keys as they are: to ask for a line, or only to know the size |
-| `Console.leave` | puts everything back; call it before the program ends |
-| `Console.size` | columns and rows, or 80 by 24 when the output isn't a terminal |
-| `Console.read` | waits up to some milliseconds and adds what was typed; false when there is no more |
-| `input_is_terminal`, `output_is_terminal` | false for a file or a pipe |
+| `Console.enter()` | Opens the terminal in raw mode |
+| `Console.look()` | Opens it leaving the keys as they are: to ask for a line, or only to know the size |
+| `c.leave()` | Puts everything back; call it before the program ends |
+| `c.size()` | Columns and rows, or 80 by 24 when the output isn't a terminal |
+| `c.read(ms, mut bytes)` | Waits up to `ms` and adds what was typed to `bytes`; false when there is no more |
+| `c.input_is_terminal`, `c.output_is_terminal` | Fields: false for a file or a pipe |
+| `ConsoleSys` | The Windows foreign calls; `provide` it on every system |
 
 Ask for `size` again now and then: there is no event when the window changes.
 
-## On each system
+## Platforms
 
-| | |
+| System | How |
 | --- | --- |
-| Windows | the console functions of Win32. Keys arrive as UTF-8 and VT sequences, and the output takes both. |
+| Windows | The console functions of Win32. Keys arrive as UTF-8 and VT sequences, and the output takes both. |
 | Linux | `termios` through Blood's `std.sys.Tty`, and `poll`. The terminal already speaks UTF-8 and VT. |
 
-It should work on macOS as on Linux, but nobody has tried it.
+It should work on macOS as on Linux, but nobody has tried it. CI runs the tests on Linux.
 
 In raw mode on Linux `\n` only goes down a line: write `\r\n`, which is right everywhere.
 
@@ -88,12 +105,18 @@ In raw mode on Linux `\n` only goes down a line: write `\r\n`, which is right ev
 - The mouse stays with the terminal until your program writes `ESC [ ? 1000 h` and the like; then its
   clicks come among the keys as escape sequences.
 
-## Develop
+## Development
 
 ```sh
 blood test
 ```
 
-## License
+## Related
+
+- [blood-termstream](https://github.com/msalexms/blood-termstream): strip escape sequences from a terminal stream and keep its scrollback.
+- [blood-winshells](https://github.com/msalexms/blood-winshells): find the shells installed on the computer.
+- [blood-edit](https://github.com/msalexms/blood-edit): a full-screen terminal text editor written in Blood.
+
+## Licence
 
 MIT, see [LICENSE](LICENSE).
