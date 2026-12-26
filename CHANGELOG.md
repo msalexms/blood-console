@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+For Blood 0.0.23. It does the same as 0.1.1, which is the one for Blood 0.0.19.
+
 ## 0.1.1
 
 - On Windows, raw mode no longer takes the mouse from the terminal, so text can be selected and links

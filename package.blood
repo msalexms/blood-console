@@ -2,7 +2,7 @@
 /// typed, without blocking.
 Package {
     name: "console"
-    version: "0.1.1"
+    version: "0.1.2"
     src: "."
     ffi: Ffi {
         symbols: [
